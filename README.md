@@ -14,6 +14,8 @@ deepcode is an Electron shell wrapped around a local agent CLI. You pick a folde
 
 The window is the UI. The agent is a child process (`opencode-cli.exe`) that deepcode spawns from its own install directory. Sessions, settings, and logs live in `%APPDATA%\dev.deepcode.desktop`.
 
+The interface starts in your Windows display language. Picking a language in Settings overrides it and is remembered.
+
 ## How it works
 
 ```
