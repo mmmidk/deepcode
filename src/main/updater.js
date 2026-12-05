@@ -263,6 +263,8 @@ try {
   Note "old install parked at $old"
   Rename-Item -LiteralPath $Stage -NewName (Split-Path -Leaf $Install)
   Note "staging promoted"
+  # The staged path is gone after the rename; relaunch from the install path.
+  $Exe = Join-Path $Install (Split-Path -Leaf $Exe)
   Start-Process -FilePath $Exe -WorkingDirectory $Install
   Note "relaunched"
   Start-Sleep -Milliseconds 4000
