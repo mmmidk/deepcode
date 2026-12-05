@@ -1,0 +1,17 @@
+node_modules/
+win-unpacked/
+dist/
+release/
+*.asar
+*.asar.unpacked/
+*.zip
+*.rar
+*.exe
+*.dll
+*.node
+*.log
+*.db
+*.db-wal
+*.db-shm
+.DS_Store
+Thumbs.db

@@ -1,0 +1,1 @@
+export{n as Rpc}from"./rpc-C8VWSBlx.js";
