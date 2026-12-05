@@ -21,7 +21,8 @@
   },
   "homepage": "https://github.com/mmmidk/deepcode",
   "author": {
-    "name": "deepcode"
+    "name": "mmmidk",
+    "url": "https://github.com/mmmidk"
   },
   "main": "./out/main/index.js",
   "dependencies": {
