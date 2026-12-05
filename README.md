@@ -80,10 +80,19 @@ The repository carries the main-process source and the packaging scripts. The re
 
 ```bash
 npm install
-node build/asar_pack.js          # packs src/ into app.asar
-node build/bump_exe.js           # stamps version + icon into deepcode.exe
+
+# pack a built app directory into app.asar
+DEEPCODE_ASAR_SRC=./app DEEPCODE_ASAR_OUT=./win-unpacked/resources/app.asar node build/asar_pack.js
+
+# stamp version + icon into the Electron binary
+DEEPCODE_EXE=./win-unpacked/deepcode.exe node build/bump_exe.js
+
+# install: copy to %LOCALAPPDATA%\Programs\deepcode, shortcuts, taskbar repair
 powershell -File build/install.ps1 -Source ./win-unpacked -NoLaunch
 ```
+
+`DEEPCODE_ASAR_SRC` must point at a directory with `package.json` at its root. Version comes from
+`package.json` unless `DEEPCODE_VERSION` is set.
 
 Layout:
 
