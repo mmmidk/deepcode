@@ -267,9 +267,16 @@ try {
   $Exe = Join-Path $Install (Split-Path -Leaf $Exe)
   Start-Process -FilePath $Exe -WorkingDirectory $Install
   Note "relaunched"
-  Start-Sleep -Milliseconds 4000
-  Remove-Item -LiteralPath $old -Recurse -Force -ErrorAction SilentlyContinue
+  Start-Sleep -Milliseconds 1500
+  for ($i = 0; $i -lt 12; $i++) {
+    Remove-Item -LiteralPath $old -Recurse -Force -ErrorAction SilentlyContinue
+    if (-not (Test-Path -LiteralPath $old)) { break }
+    Start-Sleep -Milliseconds 500
+  }
+  if (Test-Path -LiteralPath $old) { cmd.exe /d /c rmdir /s /q "$old" }
+  if (Test-Path -LiteralPath $old) { Note "old install retained: $old" } else { Note "old install removed" }
   Get-ChildItem -LiteralPath $parent -Filter '.deepcode-staging-*' -Directory -ErrorAction SilentlyContinue | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
+  Get-ChildItem -LiteralPath $parent -Filter '.deepcode-old-*' -Directory -ErrorAction SilentlyContinue | Where-Object { $_.FullName -ne $old } | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
 } catch {
   Note ("swap failed: " + $_.Exception.Message)
   try { Start-Process -FilePath $Exe -WorkingDirectory $Install } catch {}
