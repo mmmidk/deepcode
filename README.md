@@ -104,6 +104,20 @@ src/preload/    contextBridge surface
 build/          asar packer, EXE stamper, install script
 ```
 
+## Verifying the download
+
+The updater checks the archive before it touches the install, and the same check works by hand:
+
+```powershell
+$zip = "deepcode-2.3.1-win-x64.zip"
+(Get-FileHash $zip -Algorithm SHA256).Hash.ToLower()
+# dc258db68e73bd75c1519c662ea3f095be009f792611f95f6bf68d6ac55db803
+(Get-Item $zip).Length
+# 322341200
+```
+
+`latest.json` in the release carries the same two values. A mismatch means the file was truncated or altered; do not install it.
+
 ## Requirements
 
 - Windows 10 or 11, x64
