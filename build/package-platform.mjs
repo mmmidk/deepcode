@@ -167,6 +167,8 @@ function patchPlist(file, product) {
   replace('CFBundleDisplayName', product.appName);
   replace('CFBundleIdentifier', product.appId);
   replace('CFBundleIconFile', product.icnsName.replace(/\.icns$/, ''));
+  replace('CFBundleShortVersionString', product.version);
+  replace('CFBundleVersion', product.version);
   fs.writeFileSync(file, text);
 }
 
@@ -223,6 +225,7 @@ async function build(target, pkg, base) {
     appId: 'dev.deepcode.desktop',
     binaryName: target.platform === 'win32' ? 'deepcode.exe' : 'deepcode',
     icnsName: 'deepcode.icns',
+    version: pkg.version,
   };
 
   if (target.platform === 'win32') {

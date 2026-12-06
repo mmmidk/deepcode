@@ -65,7 +65,7 @@ if [ -z "$VERSION" ] && [ -z "$ZIP" ]; then
   SELF_DIR="$(cd "$(dirname "$0")" 2>/dev/null && pwd || pwd)"
   LOCAL=""
   for dir in "$PWD" "$SELF_DIR" "$SELF_DIR/.."; do
-    found="$(ls -1 "${dir}/${APP}"-*-"${PLAT}"-"${CPU}".zip 2>/dev/null | sort -V | tail -n 1)"
+    found="$(ls -1 "${dir}/${APP}"-*-"${PLAT}"-"${CPU}".zip 2>/dev/null | sort -V | tail -n 1 || true)"
     if [ -n "$found" ]; then LOCAL="$found"; break; fi
   done
   if [ -n "$LOCAL" ] && [ -f "$LOCAL" ]; then
@@ -76,7 +76,7 @@ if [ -z "$VERSION" ] && [ -z "$ZIP" ]; then
 fi
 
 if [ -z "$VERSION" ] && [ -z "$ZIP" ]; then
-  VERSION="$(curl -fsSL "https://api.github.com/repos/${REPO}/releases/latest" | sed -n 's/.*"tag_name": *"v\([^"]*\)".*/\1/p' | head -n1)"
+  VERSION="$(curl -fsSL "https://api.github.com/repos/${REPO}/releases/latest" | sed -n 's/.*"tag_name": *"v\([^"]*\)".*/\1/p' | head -n1 || true)"
   if [ -z "$VERSION" ]; then
     echo "could not resolve the latest version - pass --version"
     exit 4
@@ -103,8 +103,13 @@ echo "extracting"
 mkdir -p "$TMP/tree"
 if [ "$PLAT" = "darwin" ]; then
   ditto -x -k "$ZIP" "$TMP/tree"
-else
+elif command -v unzip >/dev/null 2>&1; then
   unzip -q "$ZIP" -d "$TMP/tree"
+elif command -v python3 >/dev/null 2>&1; then
+  python3 -m zipfile -e "$ZIP" "$TMP/tree"
+else
+  echo "need unzip or python3 to extract the archive"
+  exit 7
 fi
 
 if [ "$PLAT" = "darwin" ]; then
