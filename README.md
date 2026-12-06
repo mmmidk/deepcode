@@ -12,11 +12,11 @@ A desktop coding agent. One window, a local agent process, your project on disk.
 
 Grab the archive for your machine from the [latest release](https://github.com/mmmidk/deepcode/releases/latest).
 
-| System | File |
-|---|---|
-| Windows 10/11 x64 | `deepcode-<version>-win-x64.zip` |
-| macOS Apple Silicon | `deepcode-<version>-darwin-arm64.zip` |
-| Linux x64 | `deepcode-<version>-linux-x64.zip` |
+| System | Download | File |
+|---|---|---|
+| Windows 10/11 x64 | **[Download](https://github.com/mmmidk/deepcode/releases/latest)** | `deepcode-<version>-win-x64.zip` |
+| macOS Apple Silicon | **[Download](https://github.com/mmmidk/deepcode/releases/latest)** | `deepcode-<version>-darwin-arm64.zip` |
+| Linux x64 | **[Download](https://github.com/mmmidk/deepcode/releases/latest)** | `deepcode-<version>-linux-x64.zip` |
 
 Each archive carries the Electron runtime and the agent binary, so expect 300-450 MB. The "Source code" zip is the repository, not the app.
 
