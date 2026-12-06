@@ -39,6 +39,7 @@ function extract(archive, dest) {
   fs.mkdirSync(dest, { recursive: true });
   if (archive.endsWith('.zip')) {
     if (process.platform === 'darwin') run('ditto', ['-x', '-k', archive, dest]);
+    else if (process.platform === 'linux') run('unzip', ['-q', archive, '-d', dest]);
     else run('tar', ['-xf', archive, '-C', dest]);
     return;
   }
