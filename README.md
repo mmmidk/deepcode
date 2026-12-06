@@ -87,7 +87,7 @@ macOS and Linux builds ship as archives. Update by running the install script ag
 
 ## Run from a release folder
 
-Do not run the app from inside a `.zip`/`.rar` viewer. Windows extracts it to a temporary folder that disappears, which breaks shortcuts and pins. Extract first, then run.
+Do not run the app from inside a `.zip` viewer. Windows extracts it to a temporary folder that disappears, which breaks shortcuts and pins. Extract first, then run.
 
 ## Build
 
