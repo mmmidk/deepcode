@@ -1,7 +1,12 @@
-node_modules/
+﻿node_modules/
 win-unpacked/
 dist/
 release/
+build/base/
+build/cache/
+build/work/
+build/dist/
+build/release/
 *.asar
 *.asar.unpacked/
 *.zip

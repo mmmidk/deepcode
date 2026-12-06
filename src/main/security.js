@@ -1,9 +1,8 @@
-// deepcode runtime security: IPC origin gate, child-process hygiene, profile ACL.
 import { app, ipcMain } from "electron";
 import { execFile, execFileSync } from "node:child_process";
 import path from "node:path";
 
-const CLI_IMAGE = "opencode-cli.exe";
+const CLI_IMAGE = process.platform === "win32" ? "opencode-cli.exe" : "opencode-cli";
 
 function isTrustedSender(url) {
   if (!url || !URL.canParse(url)) return false;
@@ -14,7 +13,6 @@ function isTrustedSender(url) {
   return parsed.origin === new URL(dev).origin;
 }
 
-// Every privileged handler is registered after this runs, so the wrapper is the only path in.
 export function installIpcGate() {
   const handle = ipcMain.handle.bind(ipcMain);
   const on = ipcMain.on.bind(ipcMain);
@@ -41,7 +39,6 @@ export function installIpcGate() {
 
 function cliSweepScript(userData) {
   const cliRoot = path.join(userData, "cli");
-  // Single-quoted PowerShell literal: JSON.stringify would double every backslash.
   const literal = `'${cliRoot.replace(/'/g, "''")}'`;
   return [
     `$root = ${literal}`,
@@ -52,25 +49,50 @@ function cliSweepScript(userData) {
 }
 
 function cliSweepArgs(userData) {
-  // -EncodedCommand avoids every quoting layer between Node, cmd and PowerShell.
   const encoded = Buffer.from(cliSweepScript(userData), "utf16le").toString("base64");
   return ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden", "-EncodedCommand", encoded];
 }
 
-// Blocking variant: Windows waits for will-quit handlers, so the kill completes before exit.
-function killCliByProfileSync(userData) {
-  if (process.platform !== "win32") return;
+function posixSweep(userData, blocking) {
+  const cliRoot = path.join(userData, "cli");
+  const signal = "SIGKILL";
+  const reap = (pid) => {
+    if (!Number.isInteger(pid) || pid <= 0 || pid === process.pid) return;
+    try {
+      process.kill(pid, signal);
+    } catch {}
+  };
+  if (!blocking) {
+    execFile("pgrep", ["-f", cliRoot], { timeout: 4000 }, (err, stdout) => {
+      if (err || !stdout) return;
+      for (const line of stdout.split("\n")) reap(Number(line.trim()));
+    });
+    return;
+  }
   try {
-    execFileSync("powershell.exe", cliSweepArgs(userData), { windowsHide: true, timeout: 8000, stdio: "ignore" });
+    const stdout = execFileSync("pgrep", ["-f", cliRoot], { encoding: "utf8", timeout: 4000, stdio: ["ignore", "pipe", "ignore"] });
+    for (const line of stdout.split("\n")) reap(Number(line.trim()));
   } catch {}
 }
 
-function killCliByProfile(userData) {
-  if (process.platform !== "win32") return;
-  execFile("powershell.exe", cliSweepArgs(userData), { windowsHide: true, timeout: 8000 }, () => {});
+function killCliByProfileSync(userData) {
+  if (process.platform === "win32") {
+    try {
+      execFileSync("powershell.exe", cliSweepArgs(userData), { windowsHide: true, timeout: 8000, stdio: "ignore" });
+    } catch {}
+    return;
+  }
+  posixSweep(userData, true);
 }
 
-// A crashed or force-killed session leaves the CLI child behind; clear only our own profile's copy.
+function killCliByProfile(userData) {
+  if (process.platform === "win32") {
+    execFile("powershell.exe", cliSweepArgs(userData), { windowsHide: true, timeout: 8000 }, () => {});
+    return;
+  }
+  posixSweep(userData, false);
+}
+
 export function installChildHygiene() {
   const userData = app.getPath("userData");
   let syncDone = false;
@@ -80,7 +102,6 @@ export function installChildHygiene() {
     killCliByProfileSync(userData);
   });
   app.on("before-quit", () => killCliByProfile(userData));
-  // Stale processes from a previous run are cleared once the single-instance lock is held.
   app.whenReady().then(() => setTimeout(() => killCliByProfile(userData), 2500));
 }
 

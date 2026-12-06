@@ -1,0 +1,137 @@
+name: release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: tag to attach artifacts to
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  base:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: resolve base version
+        id: base
+        run: |
+          node -e "const fs=require('fs');const v=JSON.parse(fs.readFileSync('package.json','utf8').replace(/^\uFEFF/,'')).version;console.log('version='+v)" >> "$GITHUB_OUTPUT"
+      - name: stage base resources
+        run: |
+          curl -fL --retry 3 -o base.zip "https://github.com/mmmidk/deepcode/releases/download/v${{ steps.base.outputs.version }}/deepcode-${{ steps.base.outputs.version }}-win-x64.zip"
+          mkdir -p basex build/base
+          unzip -q base.zip -d basex
+          root="$(dirname "$(find basex -name app.asar -print -quit)")"
+          cp -R "$root"/. build/base/resources/
+          rm -f build/base/resources/opencode-cli.exe build/base/resources/opencode-cli.version
+          installer="$(find basex -name install.ps1 -print -quit)"
+          if [ -n "$installer" ]; then cp "$installer" build/base/install.ps1; fi
+          ls build/base/resources/app.asar
+      - uses: actions/upload-artifact@v4
+        with:
+          name: base
+          path: build/base
+          retention-days: 2
+
+  build:
+    needs: base
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-14
+            target: darwin-arm64
+          - os: macos-14
+            target: darwin-x64
+          - os: ubuntu-latest
+            target: linux-x64
+          - os: ubuntu-24.04-arm
+            target: linux-arm64
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: install tooling
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = "Linux" ]; then
+            sudo apt-get update
+            sudo apt-get install -y zip unzip
+          fi
+      - run: npm install --no-audit --no-fund
+      - uses: actions/download-artifact@v4
+        with:
+          name: base
+          path: build/base
+      - name: verify base
+        shell: bash
+        run: |
+          ls build/base/resources/app.asar
+          test -d build/base/resources/app.asar.unpacked
+      - name: package
+        shell: bash
+        env:
+          DEEPCODE_BASE: ${{ github.workspace }}/build/base
+        run: node build/package-platform.mjs --target ${{ matrix.target }}
+      - name: smoke
+        shell: bash
+        run: |
+          t="${{ matrix.target }}"
+          if [ "$t" = "linux-x64" ] || [ "$t" = "linux-arm64" ]; then
+            ELECTRON_RUN_AS_NODE=1 "build/dist/$t/deepcode" -p process.versions.electron
+            "build/dist/$t/resources/opencode-cli" --version
+            test -f "build/dist/$t/resources/app.asar.unpacked/node_modules/@lydell/node-pty-$t/prebuilds/$t/pty.node"
+          fi
+          if [ "$t" = "darwin-arm64" ]; then
+            ELECTRON_RUN_AS_NODE=1 "build/dist/$t/deepcode.app/Contents/MacOS/deepcode" -p process.versions.electron
+            "build/dist/$t/deepcode.app/Contents/Resources/opencode-cli" --version
+            test -f "build/dist/$t/deepcode.app/Contents/Resources/app.asar.unpacked/node_modules/@lydell/node-pty-$t/prebuilds/$t/pty.node"
+          fi
+          if [ "$t" = "darwin-x64" ]; then
+            lipo -archs "build/dist/$t/deepcode.app/Contents/MacOS/deepcode"
+            test -f "build/dist/$t/deepcode.app/Contents/Resources/app.asar.unpacked/node_modules/@lydell/node-pty-$t/prebuilds/$t/pty.node"
+          fi
+      - name: archive
+        shell: bash
+        run: node build/archive.mjs --target ${{ matrix.target }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pkg-${{ matrix.target }}
+          path: release/*.zip
+          retention-days: 2
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: 'pkg-*'
+          path: assets
+          merge-multiple: true
+      - uses: actions/checkout@v4
+      - name: resolve tag
+        id: tag
+        run: |
+          tag="${{ github.event.inputs.tag }}"
+          if [ -z "$tag" ]; then tag="${GITHUB_REF_NAME}"; fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+      - name: upload
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          tag="${{ steps.tag.outputs.tag }}"
+          gh release view "$tag" >/dev/null 2>&1 || gh release create "$tag" --title "$tag" --notes "build"
+          find assets -name '*.zip' -maxdepth 2 -print0 | xargs -0 -I{} gh release upload "$tag" {} --clobber
+          find assets -name '*.zip' -maxdepth 2

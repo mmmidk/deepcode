@@ -27,6 +27,7 @@
   "main": "./out/main/index.js",
   "devDependencies": {
     "@electron/asar": "4.3.4",
+    "png2icons": "2.0.1",
     "resedit": "3.1.1"
   },
   "dependencies": {
@@ -43,5 +44,17 @@
     "@lydell/node-pty-linux-x64": "1.2.0-beta.12",
     "@lydell/node-pty-win32-arm64": "1.2.0-beta.12",
     "@lydell/node-pty-win32-x64": "1.2.0-beta.12"
+  },
+  "scripts": {
+    "base": "node build/fetch-base.mjs",
+    "build": "node build/package-platform.mjs --target win32-x64 && node build/archive.mjs --target win32-x64",
+    "build:win": "node build/package-platform.mjs --target win32-x64 && node build/archive.mjs --target win32-x64",
+    "build:win-arm64": "node build/package-platform.mjs --target win32-arm64 && node build/archive.mjs --target win32-arm64",
+    "build:mac": "node build/package-platform.mjs --target darwin-arm64 && node build/archive.mjs --target darwin-arm64",
+    "build:mac-x64": "node build/package-platform.mjs --target darwin-x64 && node build/archive.mjs --target darwin-x64",
+    "build:linux": "node build/package-platform.mjs --target linux-x64 && node build/archive.mjs --target linux-x64",
+    "build:linux-arm64": "node build/package-platform.mjs --target linux-arm64 && node build/archive.mjs --target linux-arm64",
+    "archive": "node build/archive.mjs",
+    "stamp": "node build/bump_exe.js"
   }
 }
