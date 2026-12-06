@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { patchDesktop } from './patch-desktop.mjs';
 
 const dir = path.dirname(fileURLToPath(import.meta.url));
 const REPO = path.join(dir, '..');
@@ -172,6 +173,47 @@ function patchUpdater(appDir) {
   console.log('patched updater');
 }
 
+function patchContacts(appDir) {
+  const assetDir = path.join(appDir, 'out', 'renderer', 'assets');
+  if (!fs.existsSync(assetDir)) return;
+  const edits = [
+    {
+      label: 'error footer label',
+      from: '"error.page.report.github":`on GitHub`',
+      to: '"error.page.report.github":`on Discord`',
+    },
+    {
+      label: 'error footer target',
+      from: 'g.$$click=()=>t.openExternal(`https://github.com/mmmidk/deepcode`)',
+      to: 'g.$$click=()=>t.openExternal(`https://discord.gg/BZwABW3PA`)',
+    },
+  ];
+  let hits = 0;
+  for (const entry of fs.readdirSync(assetDir)) {
+    if (!entry.startsWith('main-') || !entry.endsWith('.js')) continue;
+    const file = path.join(assetDir, entry);
+    let text = fs.readFileSync(file, 'utf8');
+    let touched = 0;
+    for (const edit of edits) {
+      if (text.includes(edit.to)) {
+        touched += 1;
+        continue;
+      }
+      const count = text.split(edit.from).length - 1;
+      if (count === 0) continue;
+      if (count > 1) throw new Error(`contact anchor is not unique: ${edit.label} (${count})`);
+      text = text.split(edit.from).join(edit.to);
+      touched += 1;
+    }
+    if (!touched) continue;
+    if (touched !== edits.length) throw new Error(`contact patch incomplete in ${entry}: ${touched}/${edits.length}`);
+    fs.writeFileSync(file, text);
+    hits += 1;
+    console.log('patched contacts: ' + entry);
+  }
+  if (hits !== 1) throw new Error(`contact patch expected 1 file, got ${hits}`);
+}
+
 function patchVersion(appDir, version) {
   const file = path.join(appDir, 'package.json');
   const meta = readJson(file);
@@ -192,6 +234,8 @@ async function stageApp(base, target, work, pkg) {
   patchMainGuard(appDir);
   patchUpdater(appDir);
   patchBridge(appDir);
+  patchContacts(appDir);
+  patchDesktop(appDir);
   const lydell = path.join(appDir, 'node_modules', '@lydell');
   if (fs.existsSync(lydell)) {
     for (const entry of fs.readdirSync(lydell)) {

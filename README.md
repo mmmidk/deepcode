@@ -1,9 +1,9 @@
-# deepcode
+﻿# deepcode
 
 A desktop coding agent. One window, a local agent process, your project on disk.
 
 ![platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-0078D4)
-![version](https://img.shields.io/badge/version-2.3.3-2ea44f)
+![version](https://img.shields.io/badge/version-2.3.5-2ea44f)
 ![license](https://img.shields.io/badge/license-MIT-blue)
 
 ---
@@ -14,9 +14,9 @@ Grab the archive for your machine from the [latest release](https://github.com/m
 
 | System | File | Download |
 |---|---|---|
-| Windows 10/11 x64 | `deepcode-2.3.3-win-x64.zip` | **[Download](https://github.com/mmmidk/deepcode/releases/download/v2.3.3/deepcode-2.3.3-win-x64.zip)** |
-| macOS Apple Silicon | `deepcode-2.3.3-darwin-arm64.zip` | **[Download](https://github.com/mmmidk/deepcode/releases/download/v2.3.3/deepcode-2.3.3-darwin-arm64.zip)** |
-| Linux x64 | `deepcode-2.3.3-linux-x64.zip` | **[Download](https://github.com/mmmidk/deepcode/releases/download/v2.3.3/deepcode-2.3.3-linux-x64.zip)** |
+| Windows 10/11 x64 | `deepcode-2.3.5-win-x64.zip` | **[Download](https://github.com/mmmidk/deepcode/releases/download/v2.3.5/deepcode-2.3.5-win-x64.zip)** |
+| macOS Apple Silicon | `deepcode-2.3.5-darwin-arm64.zip` | **[Download](https://github.com/mmmidk/deepcode/releases/download/v2.3.5/deepcode-2.3.5-darwin-arm64.zip)** |
+| Linux x64 | `deepcode-2.3.5-linux-x64.zip` | **[Download](https://github.com/mmmidk/deepcode/releases/download/v2.3.5/deepcode-2.3.5-linux-x64.zip)** |
 
 Each archive carries the Electron runtime and the agent binary, so expect 300-450 MB. The "Source code" zip is the repository, not the app.
 
@@ -40,7 +40,7 @@ Or let the script fetch and install the current release:
 curl -fsSL https://raw.githubusercontent.com/mmmidk/deepcode/main/build/install.sh | bash
 ```
 
-Windows shows "Windows protected your PC" on first launch because the binary is not code-signed. More info → Run anyway.
+Windows shows "Windows protected your PC" on first launch because the binary is not code-signed. More info â†’ Run anyway.
 
 Uninstall with `install.sh --uninstall`. Sessions and settings stay in the per-user data directory.
 
