@@ -3,7 +3,7 @@
   "productName": "deepcode",
   "appId": "dev.deepcode.desktop",
   "private": true,
-  "version": "2.3.2",
+  "version": "2.3.3",
   "type": "module",
   "license": "MIT",
   "workspaces": [
@@ -51,9 +51,7 @@
     "build:win": "node build/package-platform.mjs --target win32-x64 && node build/archive.mjs --target win32-x64",
     "build:win-arm64": "node build/package-platform.mjs --target win32-arm64 && node build/archive.mjs --target win32-arm64",
     "build:mac": "node build/package-platform.mjs --target darwin-arm64 && node build/archive.mjs --target darwin-arm64",
-    "build:mac-x64": "node build/package-platform.mjs --target darwin-x64 && node build/archive.mjs --target darwin-x64",
     "build:linux": "node build/package-platform.mjs --target linux-x64 && node build/archive.mjs --target linux-x64",
-    "build:linux-arm64": "node build/package-platform.mjs --target linux-arm64 && node build/archive.mjs --target linux-arm64",
     "archive": "node build/archive.mjs",
     "stamp": "node build/bump_exe.js"
   }

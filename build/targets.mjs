@@ -31,15 +31,6 @@ export const TARGETS = {
     ptyPackage: '@lydell/node-pty-darwin-arm64',
     archive: 'zip',
   },
-  'darwin-x64': {
-    platform: 'darwin',
-    arch: 'x64',
-    electronKey: 'darwin-x64',
-    sidecarAsset: 'opencode-darwin-x64.zip',
-    sidecarName: 'opencode-cli',
-    ptyPackage: '@lydell/node-pty-darwin-x64',
-    archive: 'zip',
-  },
   'linux-x64': {
     platform: 'linux',
     arch: 'x64',
@@ -47,15 +38,6 @@ export const TARGETS = {
     sidecarAsset: 'opencode-linux-x64.tar.gz',
     sidecarName: 'opencode-cli',
     ptyPackage: '@lydell/node-pty-linux-x64',
-    archive: 'zip',
-  },
-  'linux-arm64': {
-    platform: 'linux',
-    arch: 'arm64',
-    electronKey: 'linux-arm64',
-    sidecarAsset: 'opencode-linux-arm64.tar.gz',
-    sidecarName: 'opencode-cli',
-    ptyPackage: '@lydell/node-pty-linux-arm64',
     archive: 'zip',
   },
 };
@@ -71,5 +53,6 @@ export function resolveTarget(id) {
 }
 
 export function artifactName(version, target) {
-  return `deepcode-${version}-${target.platform}-${target.arch}.zip`;
+  const platform = target.platform === 'win32' ? 'win' : target.platform;
+  return `deepcode-${version}-${platform}-${target.arch}.zip`;
 }

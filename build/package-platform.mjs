@@ -95,13 +95,103 @@ function patchSecurity(appDir) {
   console.log('patched security sweep');
 }
 
+function patchMainGuard(appDir) {
+  const outDir = path.join(appDir, 'out', 'main');
+  const guard = path.join(REPO, 'src', 'main', 'main-guard.js');
+  const entry = path.join(outDir, 'index.js');
+  if (!fs.existsSync(guard) || !fs.existsSync(entry)) throw new Error('main guard staging failed');
+  fs.copyFileSync(guard, path.join(outDir, 'main-guard.js'));
+  const text = fs.readFileSync(entry, 'utf8');
+  const header = 'import"./main-guard.js";';
+  if (!text.startsWith(header)) fs.writeFileSync(entry, header + text);
+  console.log('patched main guard');
+}
+
+function patchBridge(appDir) {
+  const mainDir = path.join(appDir, 'out', 'main');
+  const edits = [
+    {
+      label: 'socket guard',
+      from: 'r.on(`connect`,async(e,t,n)=>{this.trackSocket(t);',
+      to: 'r.on(`connect`,async(e,t,n)=>{this.trackSocket(t);t.on(`error`,()=>t.destroy());',
+    },
+    {
+      label: 'dial report hook',
+      from: 'activeSockets=new Set;get url(){',
+      to: 'activeSockets=new Set;onDialFailure=null;lastDialFailureAt=0;reportDialFailure(e){let t=Date.now();if(t-this.lastDialFailureAt<15e3)return;let n=String(e?.message||e||``);if(n.includes(`SOCKS5 connect failed with code`)||n.includes(`auth method rejected`)||n.includes(`Target hostname too long`)||n.includes(`Unsupported SOCKS5 address type`))return;this.lastDialFailureAt=t;try{this.onDialFailure?.()}catch{}}get url(){',
+    },
+    {
+      label: 'connect report',
+      from: '}catch{t.write(`HTTP/1.1 502 Bad Gateway\\r\n\\r\n`),t.destroy()}',
+      to: '}catch(x){this.reportDialFailure(x),t.write(`HTTP/1.1 502 Bad Gateway\\r\n\\r\n`),t.destroy()}',
+    },
+    {
+      label: 'request report',
+      from: '}catch(e){t.headersSent||t.writeHead(502),t.end(e?.message||`SOCKS5 bridge error`)}',
+      to: '}catch(e){this.reportDialFailure(e),t.headersSent||t.writeHead(502),t.end(e?.message||`SOCKS5 bridge error`)}',
+    },
+    {
+      label: 'rotation hook',
+      from: 'this.bridge=new jv,this.ipStartTimestamp',
+      to: 'this.bridge=new jv,this.bridge.onDialFailure=()=>{this.rotateNow(`bridge-failure`).catch(()=>{})},this.ipStartTimestamp',
+    },
+  ];
+  let hits = 0;
+  for (const entry of fs.readdirSync(mainDir)) {
+    if (!entry.endsWith('.js')) continue;
+    const file = path.join(mainDir, entry);
+    let text = fs.readFileSync(file, 'utf8');
+    let touched = 0;
+    for (const edit of edits) {
+      if (text.includes(edit.to)) {
+        touched += 1;
+        continue;
+      }
+      const count = text.split(edit.from).length - 1;
+      if (count === 0) continue;
+      if (count > 1) throw new Error(`bridge patch anchor is not unique: ${edit.label} (${count})`);
+      text = text.split(edit.from).join(edit.to);
+      touched += 1;
+    }
+    if (!touched) continue;
+    if (touched !== edits.length) throw new Error(`bridge patch incomplete in ${entry}: ${touched}/${edits.length}`);
+    fs.writeFileSync(file, text);
+    hits += 1;
+    console.log('patched bridge: ' + entry);
+  }
+  if (hits !== 1) throw new Error(`bridge patch expected 1 file, got ${hits}`);
+}
+
+function patchUpdater(appDir) {
+  const mainDir = path.join(appDir, 'out', 'main');
+  const from = path.join(REPO, 'src', 'main', 'updater.js');
+  const to = path.join(mainDir, 'updater.js');
+  if (!fs.existsSync(from)) throw new Error('updater source missing');
+  if (!fs.existsSync(to)) throw new Error('updater chunk missing from base asar');
+  fs.copyFileSync(from, to);
+  console.log('patched updater');
+}
+
+function patchVersion(appDir, version) {
+  const file = path.join(appDir, 'package.json');
+  const meta = readJson(file);
+  if (meta.version === version) return;
+  meta.version = version;
+  fs.writeFileSync(file, JSON.stringify(meta, null, 2) + '\n');
+  console.log('patched version: ' + version);
+}
+
 async function stageApp(base, target, work, pkg) {
   const appDir = path.join(work, 'app');
   fs.rmSync(appDir, { recursive: true, force: true });
   const asar = await import('@electron/asar');
   asar.extractAll(path.join(base, 'resources', 'app.asar'), appDir);
+  patchVersion(appDir, pkg.version);
   patchPtyImport(appDir);
   patchSecurity(appDir);
+  patchMainGuard(appDir);
+  patchUpdater(appDir);
+  patchBridge(appDir);
   const lydell = path.join(appDir, 'node_modules', '@lydell');
   if (fs.existsSync(lydell)) {
     for (const entry of fs.readdirSync(lydell)) {

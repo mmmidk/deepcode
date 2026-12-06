@@ -1,8 +1,4 @@
-// deepcode portable auto-updater.
-// Feed: GitHub release asset latest.json -> { version, asset, sha256, size }.
-// Flow: download zip -> SHA-256 + size verify -> extract to sibling staging dir ->
-//       spawn detached swap script -> quit -> swap on process exit -> relaunch.
-import { app, BrowserWindow, Notification, ipcMain } from "electron";
+import { app, BrowserWindow, Notification, ipcMain, shell } from "electron";
 import { createHash } from "node:crypto";
 import { createWriteStream } from "node:fs";
 import fs from "node:fs/promises";
@@ -26,6 +22,9 @@ const MAX_FEED_BYTES = 256 * 1024;
 const CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000;
 const FIRST_CHECK_MS = 30 * 1000;
 
+const MANUAL_TARGET =
+  process.platform === "darwin" ? "darwin-arm64" : process.platform === "linux" ? "linux-x64" : null;
+
 const state = {
   status: "idle",
   version: null,
@@ -38,6 +37,7 @@ const state = {
 
 let timer = null;
 let running = false;
+let manualUpdate = null;
 
 const logPath = () => path.join(app.getPath("userData"), "update.log");
 async function log(line) {
@@ -86,6 +86,10 @@ function assertAssetUrl(raw) {
   return url;
 }
 
+function manualAssetUrl(version) {
+  return `https://github.com/${REPO}/releases/download/v${version}/deepcode-${version}-${MANUAL_TARGET}.zip`;
+}
+
 async function fetchJson(url) {
   const controller = new AbortController();
   const abort = setTimeout(() => controller.abort(), 20000);
@@ -118,7 +122,10 @@ function normalizeFeed(raw, sourceUrl) {
   if (raw && typeof raw.tag_name === "string") {
     const version = raw.tag_name.replace(/^v/i, "");
     const assets = Array.isArray(raw.assets) ? raw.assets : [];
-    const zip = assets.find((a) => new RegExp(`^deepcode-${version.replace(/\./g, "\\.")}-win-x64\\.zip$`, "i").test(a.name));
+    const suffix = MANUAL_TARGET || `${process.platform === "win32" ? "win" : process.platform}-${process.arch}`;
+    const zip = assets.find((a) =>
+      new RegExp(`^deepcode-${version.replace(/\./g, "\\.")}-${suffix}\\.zip$`, "i").test(a.name),
+    );
     if (!zip) throw new Error("release has no portable zip asset");
     const manifest = assets.find((a) => a.name === "latest.json");
     return {
@@ -263,7 +270,6 @@ try {
   Note "old install parked at $old"
   Rename-Item -LiteralPath $Stage -NewName (Split-Path -Leaf $Install)
   Note "staging promoted"
-  # The staged path is gone after the rename; relaunch from the install path.
   $Exe = Join-Path $Install (Split-Path -Leaf $Exe)
   Start-Process -FilePath $Exe -WorkingDirectory $Install
   Note "relaunched"
@@ -290,7 +296,6 @@ async function apply(feed) {
   const parent = path.dirname(install);
   const stage = path.join(parent, `.deepcode-staging-${feed.version}`);
   const archive = path.join(app.getPath("userData"), `deepcode-${feed.version}.zip`);
-  const logFile = logPath();
 
   state.status = "downloading";
   state.progress = 0;
@@ -325,6 +330,83 @@ async function apply(feed) {
   await log(`staged ${feed.version} at ${stage}`);
   notifyReady(feed.version);
   return pendingApply;
+}
+
+function bannerScript(version, url) {
+  const payload = JSON.stringify({ version, url });
+  return `(() => {
+  try {
+    const data = ${payload};
+    const existing = document.getElementById("dpc-update-card");
+    if (existing) existing.remove();
+    const card = document.createElement("div");
+    card.id = "dpc-update-card";
+    card.setAttribute("role", "status");
+    card.style.cssText = [
+      "position:fixed", "right:18px", "bottom:18px", "width:332px", "z-index:2147483647",
+      "box-sizing:border-box", "padding:14px 16px 12px", "border-radius:12px",
+      "background:var(--surface-raised-base, #17171d)", "color:var(--text-base, #ececf1)",
+      "border:1px solid var(--border-weak-base, rgba(255,255,255,0.14))",
+      "box-shadow:0 14px 38px rgba(0,0,0,0.45)", "font:13px/1.45 system-ui, -apple-system, Segoe UI, sans-serif",
+      "letter-spacing:0.1px", "opacity:0", "transform:translateY(8px)",
+      "transition:opacity 160ms ease, transform 160ms ease"
+    ].join(";");
+    const title = document.createElement("div");
+    title.textContent = "deepcode " + data.version + " is available";
+    title.style.cssText = "font-weight:600;font-size:13px;margin-bottom:4px";
+    const body = document.createElement("div");
+    body.textContent = "This build updates by hand. Download the archive and replace the app.";
+    body.style.cssText = "color:var(--text-weak-base, #a0a0ab);margin-bottom:12px";
+    const row = document.createElement("div");
+    row.style.cssText = "display:flex;gap:8px;justify-content:flex-end;align-items:center";
+    const later = document.createElement("button");
+    later.type = "button";
+    later.textContent = "Later";
+    later.style.cssText = [
+      "appearance:none", "border:0", "background:transparent", "cursor:pointer",
+      "color:var(--text-weak-base, #a0a0ab)", "font:inherit", "padding:6px 10px", "border-radius:7px"
+    ].join(";");
+    later.addEventListener("click", () => card.remove());
+    const go = document.createElement("button");
+    go.type = "button";
+    go.textContent = "Download";
+    go.style.cssText = [
+      "appearance:none", "border:0", "cursor:pointer", "font:inherit", "font-weight:600",
+      "padding:6px 12px", "border-radius:7px", "color:#fff",
+      "background:var(--button-primary-base, #4b6bfb)"
+    ].join(";");
+    go.addEventListener("click", () => {
+      try { window.electron && window.electron.ipcRenderer && window.electron.ipcRenderer.invoke("dpc:update-open"); } catch {}
+      card.remove();
+    });
+    row.appendChild(later);
+    row.appendChild(go);
+    card.appendChild(title);
+    card.appendChild(body);
+    card.appendChild(row);
+    document.documentElement.appendChild(card);
+    requestAnimationFrame(() => {
+      card.style.opacity = "1";
+      card.style.transform = "translateY(0)";
+    });
+  } catch {}
+})();`;
+}
+
+function injectBanner(win) {
+  if (!manualUpdate) return;
+  if (!win || win.isDestroyed()) return;
+  win.webContents.executeJavaScript(bannerScript(manualUpdate.version, manualUpdate.url), true).catch(() => {});
+}
+
+async function notifyAvailable(version) {
+  const url = manualAssetUrl(version);
+  manualUpdate = { version, url };
+  for (const win of BrowserWindow.getAllWindows()) {
+    if (win.isDestroyed()) continue;
+    win.webContents.send("dpc:update-available", { version, ready: false, manual: true, url });
+    injectBanner(win);
+  }
 }
 
 function notifyReady(version) {
@@ -369,8 +451,6 @@ async function applyAndQuit() {
     "-LogPath",
     logPath(),
   ];
-  // A detached powershell.exe has no console and exits before running the script.
-  // cmd /c start gives it its own console and a lifetime independent of this process.
   const cmdPath = path.join(app.getPath("userData"), "apply-update.cmd");
   const quote = (value) => `"${String(value).replace(/"/g, '""')}"`;
   const command = ["powershell.exe"].concat(args.map(quote)).join(" ");
@@ -383,6 +463,36 @@ async function applyAndQuit() {
   child.unref();
   await log(`swap script spawned via cmd, quitting (pid ${child.pid})`);
   setTimeout(() => app.quit(), 300);
+  return true;
+}
+
+async function manualAvailable(version) {
+  if (!MANUAL_TARGET) return false;
+  const url = manualAssetUrl(version);
+  const controller = new AbortController();
+  const abort = setTimeout(() => controller.abort(), 15000);
+  try {
+    const res = await fetch(url, {
+      method: "HEAD",
+      signal: controller.signal,
+      redirect: "follow",
+      headers: { "User-Agent": `deepcode/${app.getVersion()}` },
+    });
+    if (!res.ok) {
+      await log(`manual asset not reachable yet: ${res.status}`);
+      return false;
+    }
+  } catch (error) {
+    await log(`manual asset check failed: ${error?.message || error}`);
+    return false;
+  } finally {
+    clearTimeout(abort);
+  }
+  if (manualUpdate && manualUpdate.version === version) return true;
+  state.status = "available";
+  state.version = version;
+  await log(`manual update available ${version} ${url}`);
+  await notifyAvailable(version);
   return true;
 }
 
@@ -404,6 +514,11 @@ async function check() {
       return null;
     }
     state.version = feed.version;
+    if (MANUAL_TARGET) {
+      const shown = await manualAvailable(feed.version);
+      if (!shown) state.status = "current";
+      return shown ? feed.version : null;
+    }
     pendingApply = await apply(feed);
     return feed.version;
   } catch (error) {
@@ -429,11 +544,19 @@ function registerIpc() {
     return { ...state, pending: !!pendingApply, updated: !!version };
   });
   ipcMain.handle("dpc:update-apply", async () => applyAndQuit());
+  ipcMain.handle("dpc:update-open", async () => {
+    if (!manualUpdate) return false;
+    await shell.openExternal(manualUpdate.url);
+    return true;
+  });
 }
 
 export function startUpdater() {
   state.current = app.getVersion();
   registerIpc();
+  app.on("browser-window-created", (_event, win) => {
+    win.webContents.on("did-finish-load", () => injectBanner(win));
+  });
   app.on("before-quit", () => {
     if (timer) clearInterval(timer);
     timer = null;
@@ -441,5 +564,5 @@ export function startUpdater() {
   setTimeout(() => check().then(broadcastStatus).catch(() => {}), FIRST_CHECK_MS);
   timer = setInterval(() => check().then(broadcastStatus).catch(() => {}), CHECK_INTERVAL_MS);
   if (timer.unref) timer.unref();
-  log(`updater armed, version ${app.getVersion()}`);
+  log(`updater armed, version ${app.getVersion()} target ${MANUAL_TARGET || "win32"}`);
 }

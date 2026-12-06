@@ -50,12 +50,8 @@ jobs:
         include:
           - os: macos-15
             target: darwin-arm64
-          - os: macos-15-intel
-            target: darwin-x64
           - os: ubuntu-latest
             target: linux-x64
-          - os: ubuntu-24.04-arm
-            target: linux-arm64
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -88,7 +84,7 @@ jobs:
         shell: bash
         run: |
           t="${{ matrix.target }}"
-          if [ "$t" = "linux-x64" ] || [ "$t" = "linux-arm64" ]; then
+          if [ "$t" = "linux-x64" ]; then
             ELECTRON_RUN_AS_NODE=1 "build/dist/$t/deepcode" -p process.versions.electron
             "build/dist/$t/resources/opencode-cli" --version
             test -f "build/dist/$t/resources/app.asar.unpacked/node_modules/@lydell/node-pty-$t/prebuilds/$t/pty.node"
@@ -96,12 +92,6 @@ jobs:
           if [ "$t" = "darwin-arm64" ]; then
             ELECTRON_RUN_AS_NODE=1 "build/dist/$t/deepcode.app/Contents/MacOS/deepcode" -p process.versions.electron
             "build/dist/$t/deepcode.app/Contents/Resources/opencode-cli" --version
-            test -f "build/dist/$t/deepcode.app/Contents/Resources/app.asar.unpacked/node_modules/@lydell/node-pty-$t/prebuilds/$t/pty.node"
-          fi
-          if [ "$t" = "darwin-x64" ]; then
-            ELECTRON_RUN_AS_NODE=1 "build/dist/$t/deepcode.app/Contents/MacOS/deepcode" -p process.versions.electron
-            "build/dist/$t/deepcode.app/Contents/Resources/opencode-cli" --version
-            lipo -archs "build/dist/$t/deepcode.app/Contents/MacOS/deepcode"
             test -f "build/dist/$t/deepcode.app/Contents/Resources/app.asar.unpacked/node_modules/@lydell/node-pty-$t/prebuilds/$t/pty.node"
           fi
       - name: archive
