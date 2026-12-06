@@ -1,17 +1,14 @@
-'use strict';
-// Stamps the version resource and icon into deepcode.exe.
-//   DEEPCODE_EXE   path to the EXE            (default: <repo>/win-unpacked/deepcode.exe)
-//   DEEPCODE_ICON  path to icon.ico           (default: <exe dir>/resources/icons/icon.ico)
-//   DEEPCODE_VERSION override version string  (default: version from package.json)
-const fs = require('fs');
-const path = require('path');
-const ResEdit = require('resedit');
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import * as ResEdit from 'resedit';
 
-const EXE = process.env.DEEPCODE_EXE || path.join(__dirname, '..', 'win-unpacked', 'deepcode.exe');
+const dir = path.dirname(fileURLToPath(import.meta.url));
+const EXE = process.env.DEEPCODE_EXE || path.join(dir, '..', 'win-unpacked', 'deepcode.exe');
 const TMP = EXE + '.new';
 const ICO = process.env.DEEPCODE_ICON || path.join(path.dirname(EXE), 'resources', 'icons', 'icon.ico');
 const VERSION = process.env.DEEPCODE_VERSION
-  || JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8')).version;
+  || JSON.parse(fs.readFileSync(path.join(dir, '..', 'package.json'), 'utf8').replace(/^\uFEFF/, '')).version;
 
 if (!fs.existsSync(EXE)) {
   console.error('exe not found: ' + EXE);
