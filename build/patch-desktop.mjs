@@ -120,7 +120,38 @@ function patchSkillsUi(appDir) {
   if (hits !== 1) throw new Error(`skills ui expected 1 chunk, got ${hits}`);
 }
 
+// Crashpad costs a resident handler process (~80 MB) and the reporter uploads
+// nowhere. Keep the code path behind an env flag instead of paying for it idle.
+// Spellcheck loads hunspell dictionaries per renderer; the app has no spell UI.
+function patchMainRuntime(appDir) {
+  const mainDir = path.join(appDir, 'out', 'main');
+  const indexFile = path.join(mainDir, 'index.js');
+  let index = fs.readFileSync(indexFile, 'utf8');
+  if (!index.includes('spellcheck:!1')) {
+    index = replaceOnce(index, 'sandbox:!0,zoomFactor:o', 'sandbox:!0,spellcheck:!1,zoomFactor:o', 'spellcheck');
+    fs.writeFileSync(indexFile, index);
+    console.log('patched main runtime: spellcheck off');
+  }
+
+  let hits = 0;
+  for (const entry of fs.readdirSync(mainDir)) {
+    if (!entry.endsWith('.js')) continue;
+    const file = path.join(mainDir, entry);
+    let text = fs.readFileSync(file, 'utf8');
+    const alias = text.match(/crashReporter as (\w+)/);
+    if (!alias) continue;
+    const call = alias[1] + '.start({uploadToServer:!1,compress:!0})';
+    if (!text.includes(call)) continue;
+    hits += 1;
+    text = text.split(call).join('process.env.DEEPCODE_CRASH_REPORT===`1`&&' + call);
+    fs.writeFileSync(file, text);
+    console.log('patched crash reporter: ' + entry);
+  }
+  if (hits !== 1) throw new Error(`crash reporter expected 1 chunk, got ${hits}`);
+}
+
 export function patchDesktop(appDir) {
+  patchMainRuntime(appDir);
   const mainDir = path.join(appDir, 'out', 'main');
   let file = null;
   for (const entry of fs.readdirSync(mainDir)) {
