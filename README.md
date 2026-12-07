@@ -3,7 +3,7 @@
 A desktop coding agent. One window, a local agent process, your project on disk.
 
 ![platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-0078D4)
-![version](https://img.shields.io/badge/version-2.3.6-2ea44f)
+![version](https://img.shields.io/badge/version-2.3.7-2ea44f)
 ![license](https://img.shields.io/badge/license-MIT-blue)
 
 ---
@@ -14,9 +14,9 @@ Grab the archive for your machine from the [latest release](https://github.com/m
 
 | System | File | Download |
 |---|---|---|
-| Windows 10/11 x64 | `deepcode-2.3.6-win-x64.zip` | **[Download](https://github.com/mmmidk/deepcode/releases/download/v2.3.6/deepcode-2.3.6-win-x64.zip)** |
-| macOS Apple Silicon | `deepcode-2.3.6-darwin-arm64.zip` | **[Download](https://github.com/mmmidk/deepcode/releases/download/v2.3.6/deepcode-2.3.6-darwin-arm64.zip)** |
-| Linux x64 | `deepcode-2.3.6-linux-x64.zip` | **[Download](https://github.com/mmmidk/deepcode/releases/download/v2.3.6/deepcode-2.3.6-linux-x64.zip)** |
+| Windows 10/11 x64 | `deepcode-2.3.7-win-x64.zip` | **[Download](https://github.com/mmmidk/deepcode/releases/download/v2.3.7/deepcode-2.3.7-win-x64.zip)** |
+| macOS Apple Silicon | `deepcode-2.3.7-darwin-arm64.zip` | **[Download](https://github.com/mmmidk/deepcode/releases/download/v2.3.7/deepcode-2.3.7-darwin-arm64.zip)** |
+| Linux x64 | `deepcode-2.3.7-linux-x64.zip` | **[Download](https://github.com/mmmidk/deepcode/releases/download/v2.3.7/deepcode-2.3.7-linux-x64.zip)** |
 
 Each archive carries the Electron runtime and the agent binary, so expect 300-450 MB. The "Source code" zip is the repository, not the app.
 
