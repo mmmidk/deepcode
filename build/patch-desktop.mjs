@@ -65,7 +65,7 @@ function patchRotationUi(appDir) {
     text = replaceOnce(
       text,
       'function $xn(){if(Gxn||typeof window>`u`)return;Gxn=!0;let e=window.electron;',
-      'function $xn(){if(Gxn||typeof window>`u`)return;Gxn=!0;let e=window.electron;e?.ipcRenderer?.on&&e.ipcRenderer.on(`dpc:rotation-status`,e=>{let t=e||{};if(t.phase===`searching`)return void kJ({variant:`info`,title:`searching working ip`});try{Zz.dismiss()}catch{}t.phase===`failed`&&kJ({variant:`error`,title:`no working ip found`})}),',
+      'function $xn(){if(Gxn||typeof window>`u`)return;Gxn=!0;let e=window.electron;e?.ipcRenderer?.on&&e.ipcRenderer.on(`dpc:rotation-status`,e=>{let t=e||{};if(t.phase===`searching`)return void kJ({variant:`info`,title:`searching working ip`,duration:12e3});let c=()=>{try{document.querySelectorAll(`[data-sonner-toast]`).forEach(e=>{if(!e.textContent.includes(`searching working ip`))return;let t=e.querySelector(`[data-close-button]`);t?t.click():e.remove()})}catch{}};[0,400,1200,2500].forEach(e=>setTimeout(c,e)),t.phase===`failed`&&kJ({variant:`error`,title:`no working ip found`,duration:8e3})}),',
       'rotation status listener'
     );
     fs.writeFileSync(file, text);
