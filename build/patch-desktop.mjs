@@ -16,20 +16,28 @@ function spliceRange(text, start, end, replacement, label) {
   return text.slice(0, i) + replacement + text.slice(j);
 }
 
+const TOR_BUNDLE_VERSION = '16.0.3';
+
+// Tor install runs unattended on first rotation, so every stage writes to
+// tor/install.log. fetch is the fast path; https.get is the fallback for
+// runtimes where the bundled fetch refuses the dist host.
+const TOR_LOG =
+  'let lg=m=>{try{R.existsSync(this.baseDir)||R.mkdirSync(this.baseDir,{recursive:!0}),R.appendFileSync(z.join(this.baseDir,`install.log`),new Date().toISOString()+` `+m+`\\n`)}catch{}};';
+
 const TOR_REGION =
-  'isInstalled(){return!!this.resolveBinary()}resolveBinary(){let e=[this.binaryPath,z.join(process.env.LOCALAPPDATA||``,`Tor Browser`,`Browser`,`TorBrowser`,`Tor`,`tor.exe`),z.join(process.env.ProgramFiles||`C:/Program Files`,`Tor Browser`,`Browser`,`TorBrowser`,`Tor`,`tor.exe`),z.join(process.env[`ProgramFiles(x86)`]||`C:/Program Files (x86)`,`Tor Browser`,`Browser`,`TorBrowser`,`Tor`,`tor.exe`)];for(let t of e)if(t&&R.existsSync(t))return t;return null}findTorExe(e){try{for(let t of R.readdirSync(e,{withFileTypes:!0})){let n=z.join(e,t.name);if(t.isDirectory()){let e=this.findTorExe(n);if(e)return e}else if(t.name===`tor.exe`||t.name===`tor`)return n}}catch{}return null}async ensureInstalled(){if(this.isInstalled())return!0;if(this.installBlockedUntil&&Date.now()<this.installBlockedUntil)return!1;try{R.existsSync(this.baseDir)||R.mkdirSync(this.baseDir,{recursive:!0});let e=new AbortController,t=setTimeout(()=>e.abort(),6e4),n=await fetch(`https://dist.torproject.org/torbrowser/14.0.1/tor-expert-bundle-windows-x86_64-14.0.1.tar.gz`,{signal:e.signal});if(clearTimeout(t),!n.ok)return!1;let r=Buffer.from(await n.arrayBuffer());if(r.length<4194304)return console.error(`[tor] archive under 4MB gate`),!1;let i=z.join(this.baseDir,`tor-bundle.tar.gz`);await R.promises.writeFile(i,r);try{await Dv(`tar`,[`-xzf`,i,`-C`,this.baseDir])}catch(e){return this.installBlockedUntil=Date.now()+6e5,console.error(`[tor] extract failed:`,e.message),!1}let a=this.findTorExe(this.baseDir);return a?(this.binaryPath=a,!0):(this.installBlockedUntil=Date.now()+6e5,!1)}catch(e){return this.installBlockedUntil=Date.now()+6e5,console.error(`[tor] download failed:`,e.message),!1}}';
+  'isInstalled(){return!!this.resolveBinary()}resolveBinary(){let e=[this.binaryPath,z.join(process.env.LOCALAPPDATA||``,`Tor Browser`,`Browser`,`TorBrowser`,`Tor`,`tor.exe`),z.join(process.env.ProgramFiles||`C:/Program Files`,`Tor Browser`,`Browser`,`TorBrowser`,`Tor`,`tor.exe`),z.join(process.env[`ProgramFiles(x86)`]||`C:/Program Files (x86)`,`Tor Browser`,`Browser`,`TorBrowser`,`Tor`,`tor.exe`)];for(let t of e)if(t&&R.existsSync(t))return t;return this.findTorExe(this.baseDir)}findTorExe(e){try{for(let t of R.readdirSync(e,{withFileTypes:!0})){let n=z.join(e,t.name);if(t.isDirectory()){let e=this.findTorExe(n);if(e)return e}else if(t.name===`tor.exe`||t.name===`tor`)return n}}catch{}return null}bundleSlug(){let e=process.platform,t=process.arch;return e===`win32`?`windows-x86_64`:e===`darwin`?t===`arm64`?`macos-aarch64`:`macos_x86_64`:t===`arm64`?`linux-aarch64`:`linux_x86_64`}async ensureInstalled(){if(this.isInstalled())return!0;if(this.installBlockedUntil&&Date.now()<this.installBlockedUntil)return!1;' +
+  TOR_LOG +
+  'lg(`install start ${process.platform}/${process.arch}`);try{R.existsSync(this.baseDir)||R.mkdirSync(this.baseDir,{recursive:!0});let V=`' +
+  TOR_BUNDLE_VERSION +
+  '`,u=`https://dist.torproject.org/torbrowser/${V}/tor-expert-bundle-${this.bundleSlug()}-${V}.tar.gz`,b=null;lg(`fetch ${u}`);try{let c=new AbortController,t=setTimeout(()=>c.abort(),18e4);try{let r=await fetch(u,{signal:c.signal});r.ok?(b=Buffer.from(await r.arrayBuffer()),lg(`fetch ok ${b.length}`)):lg(`fetch status ${r.status}`)}finally{clearTimeout(t)}}catch(e){lg(`fetch error ${e&&e.message}`)}if(!b){lg(`https fallback`);try{b=await new Promise((s,f)=>{let d=!1,fin=(e,v)=>{if(!d){d=!0;e?f(e):s(v)}};import(`node:https`).then(h=>{let q=h.get(u,{timeout:18e4},r=>{if(r.statusCode!==200)return r.resume(),fin(new Error(`status ${r.statusCode}`));let p=[];r.on(`data`,e=>p.push(e)),r.on(`end`,()=>fin(null,Buffer.concat(p))),r.on(`error`,fin)});q.on(`timeout`,()=>q.destroy(new Error(`timeout`))),q.on(`error`,fin)}).catch(fin)}),lg(`https fallback ok ${b.length}`)}catch(e){lg(`https fallback error ${e&&e.message}`)}}if(!b||b.length<4194304)return lg(`gate fail ${b?b.length:0}`),this.installBlockedUntil=Date.now()+6e4,!1;let a=z.join(this.baseDir,`tor-bundle.tar.gz`);await R.promises.writeFile(a,b),lg(`archive ${a}`);try{await Dv(`tar`,[`-xzf`,a,`-C`,this.baseDir]),lg(`extract ok`)}catch(e){return lg(`extract failed ${e&&e.message}`),this.installBlockedUntil=Date.now()+6e4,!1}let o=this.findTorExe(this.baseDir);return o?(this.binaryPath=o,lg(`binary ${o}`),!0):(lg(`binary missing after extract`),this.installBlockedUntil=Date.now()+6e4,!1)}catch(e){return lg(`install error ${e&&e.message}`),this.installBlockedUntil=Date.now()+6e4,!1}}';
 
 const TOR_START =
-  'async start(){if(this.torProcess)return!0;if(!this.isInstalled()&&!await this.ensureInstalled())return!1;try{let e=this.resolveBinary();e&&(this.binaryPath=e),this.torProcess=pa(this.binaryPath,[`--SocksPort`,String(Ev.TOR_SOCKS_PORT),`--DataDirectory`,z.join(this.baseDir,`data`)],{windowsHide:!0,stdio:`ignore`}),this.torProcess.on(`exit`,()=>{this.torProcess=null}),await this.startHttpToSocksBridge(),await this.waitReady()}catch{return!1}}async waitReady(){let e=`http://127.0.0.1:${Ev.TOR_HTTP_PORT}`,t=Date.now()+45e3;for(;Date.now()<t;){if(await Lv(`TOR`,e))return!0;await new Promise(e=>setTimeout(e,1e3))}return!1}';
+  'async start(){if(this.torProcess)return!0;' +
+  TOR_LOG +
+  'if(!this.isInstalled()&&!await this.ensureInstalled())return lg(`start aborted: not installed`),!1;try{let e=this.resolveBinary();e&&(this.binaryPath=e),lg(`spawn ${this.binaryPath}`),this.torProcess=pa(this.binaryPath,[`--SocksPort`,String(Ev.TOR_SOCKS_PORT),`--DataDirectory`,z.join(this.baseDir,`data`),`--Log`,`notice stdout`],{windowsHide:!0,stdio:`ignore`}),this.torProcess.on(`exit`,e=>{lg(`tor exit code=${e}`),this.torProcess=null}),this.torProcess.on(`error`,e=>lg(`tor spawn error ${e&&e.message}`)),await this.startHttpToSocksBridge();let t=await this.waitReady();return lg(`waitReady ${t}`),t}catch(e){return lg(`start error ${e&&e.message}`),!1}}async waitReady(){let e=`http://127.0.0.1:${Ev.TOR_HTTP_PORT}`,t=Date.now()+6e4;for(;Date.now()<t;){if(await Lv(`TOR`,e))return!0;await new Promise(e=>setTimeout(e,1e3))}return!1}';
 
-const PROXY_FETCH =
-  'async fetchProxyList(){let e=[this.url,`https://raw.githubusercontent.com/TheSpeedX/PROXY-List/master/http.txt`,`https://raw.githubusercontent.com/monosans/proxy-list/main/proxies/http.txt`];for(let t of e)try{let e=await fetch(t);if(!e.ok)continue;let n=await e.text();n.charCodeAt(0)===65279&&(n=n.slice(1));if(n.length<this.minBytes)continue;let r=n.split(String.fromCharCode(10)).map(e=>e.trim()).filter(e=>e&&!e.startsWith(`#`)&&!e.startsWith(`;`)&&e.split(`:`).length===2);if(r.length)return r}catch{}return[]}';
-
-const PROXY_RANK =
-  'async rankCandidates(e=Ev.PROXY_TRY_MAX){let t=await this.fetchProxyList(),n=[];for(let r of t){let t=r.split(`:`);if(t.length!==2)continue;let i=t[0].trim(),a=parseInt(t[1].trim(),10);if(!i||isNaN(a)||a<1||a>65535)continue;let o=`${i}:${a}`;if(this.isBroken(o))continue;n.push({host:i,port:a,key:o,url:`http://${o}`})}for(let e=n.length-1;e>0;e-=1){let t=Math.floor(Math.random()*(e+1));[n[e],n[t]]=[n[t],n[e]]}return n.slice(0,e)}';
-
-const PROXY_TRY =
-  'async tryProxyListEgress(e){let t=await this.proxyList.rankCandidates(this.tunables.PROXY_TRY_MAX);if(!t.length)return this.state.lastError=`No reachable HTTPS proxy found in pool`,null;for(let n=0;n<t.length;n+=6){let r=t.slice(n,n+6),i=await Promise.all(r.map(async t=>(await this.proxyList.testProxy(t.host,t.port))?t:(this.proxyList.markBroken(t.key),null)));for(let t of i){if(!t)continue;let n=await Lv(`PROXY`,t.url);if(n&&(!e||n.ip!==e))return this.proxyList.markGood(t.key),await this.bridge.stop(),{httpProxyUrl:t.url,allProxyUrl:t.url,ip:n.ip,warp:n.warp,modeLabel:`Proxy (${t.host}:${t.port})`};this.proxyList.markBroken(t.key)}}return this.state.lastError=`No working HTTPS proxy found in pool`,null}';
+const TOR_ATTEMPT =
+  'async tryTorEgress(e){if(!await this.tor.start())return this.state.lastError=`Tor failed to start`,null;let t=`http://127.0.0.1:${this.tunables.TOR_HTTP_PORT}`,n=await Lv(`TOR`,t);return!n||e&&n.ip===e?(this.state.lastError=`Tor circuit did not change IP`,null):{httpProxyUrl:t,allProxyUrl:`socks5://127.0.0.1:${this.tunables.TOR_SOCKS_PORT}`,ip:n.ip,warp:n.warp,modeLabel:`Tor Circuit`}}';
 
 const EB_METHOD =
   'async handleFatalLimitMatch(e,t){this.isHandlingLimit=!0,t===`usage-limit`?this.lastHandledAt=Date.now():this.lastConnHandledAt=Date.now(),this.emit(`limitDetected`,{triggerChunk:e,reason:t});try{await kv().catch(()=>void 0);let e=await this.orchestrator.rotate(t);if(e.ok){this.strikeCount=0,await Tv().catch(()=>!1),this.emit(`resumed`,{ip:e.ip,mode:e.name,proxyUrl:e.proxyUrl,rotationCount:e.rotationCount,message:this.tunables.RESUME_MSG});return}this.strikeCount=(this.strikeCount||0)+1;let n=this.tunables.ROTATE_STRIKE_MAX??5;if(this.strikeCount<n){this.emit(`strike`,{count:this.strikeCount,max:n,reason:t});return}this.stop(),this.emit(`exhausted`,{strikes:this.strikeCount,reason:t});let r=z.join(I.getPath(`userData`),`dpc-auto-continue.json`);try{R.writeFileSync(r,JSON.stringify({pending:!0,reason:t,at:Date.now(),strikes:this.strikeCount}))}catch{}setTimeout(()=>{try{I.relaunch()}catch{}try{I.exit(0)}catch{}},1500)}finally{this.isHandlingLimit=!1}}}';
@@ -38,6 +46,79 @@ const RESUME_HELPERS =
   'async function dpcSubmitContinue(e=false){let t=F.getFocusedWindow()||F.getAllWindows().find(e=>!e.isDestroyed());if(!t||t.isDestroyed()||t.webContents.isDestroyed())return!1;let n=t.webContents;if(n.isLoading())return!1;return await n.executeJavaScript(`(()=>{const a=[...document.querySelectorAll("form textarea")].filter(e=>{const t=e.getBoundingClientRect();return t.width>0&&t.height>0});const t=a[0];if(!t)return false;if(!${e}){const f=t.value.trim();if(f&&f!=="continue")return false}t.focus();t.value="continue";t.dispatchEvent(new Event("input",{bubbles:true}));t.dispatchEvent(new Event("change",{bubbles:true}));const f=t.closest("form");if(!f)return false;f.requestSubmit();return true})()`).catch(()=>!1)}' +
   'async function dpcAutoContinue(e){let t=z.join(e,`dpc-auto-continue.json`),n=null;try{n=JSON.parse(R.readFileSync(t,`utf8`))}catch{return}if(!n||!n.pending||Date.now()-(n.at||0)>3e5)return;let r=!1;for(let i=0;i<40&&!r;i+=1){r=await dpcSubmitContinue(!0),r||await new Promise(e=>setTimeout(e,1e3))}try{R.writeFileSync(t,JSON.stringify({pending:!1,sent:r,at:Date.now(),reason:n.reason||`exhausted`}))}catch{}}' +
   '\n';
+
+function patchRotationUi(appDir) {
+  const assetDir = path.join(appDir, 'out', 'renderer', 'assets');
+  if (!fs.existsSync(assetDir)) throw new Error('renderer assets missing');
+  let hits = 0;
+  for (const entry of fs.readdirSync(assetDir)) {
+    if (!entry.startsWith('main-') || !entry.endsWith('.js')) continue;
+    const file = path.join(assetDir, entry);
+    let text = fs.readFileSync(file, 'utf8');
+    if (!text.includes('function Qxn(e){')) continue;
+    hits += 1;
+    if (text.includes('dpc:rotation-status')) {
+      console.log('rotation ui already patched: ' + entry);
+      continue;
+    }
+    text = spliceRange(text, 'function Qxn(e){', 'function $xn(){', 'function Qxn(e){}', 'countdown');
+    text = replaceOnce(
+      text,
+      'function $xn(){if(Gxn||typeof window>`u`)return;Gxn=!0;let e=window.electron;',
+      'function $xn(){if(Gxn||typeof window>`u`)return;Gxn=!0;let e=window.electron;e?.ipcRenderer?.on&&e.ipcRenderer.on(`dpc:rotation-status`,e=>{let t=e||{};if(t.phase===`searching`)return void kJ({variant:`info`,title:`searching working ip`});try{Zz.dismiss()}catch{}t.phase===`failed`&&kJ({variant:`error`,title:`no working ip found`})}),',
+      'rotation status listener'
+    );
+    fs.writeFileSync(file, text);
+    console.log('patched rotation ui: ' + entry);
+  }
+  if (hits !== 1) throw new Error(`rotation ui expected 1 main chunk, got ${hits}`);
+}
+
+// The skills dialog groups by category and shows the frontmatter description on
+// hover. Both live in the composer chunk, not the settings shell.
+function patchSkillsUi(appDir) {
+  const assetDir = path.join(appDir, 'out', 'renderer', 'assets');
+  if (!fs.existsSync(assetDir)) throw new Error('renderer assets missing');
+  let hits = 0;
+  for (const entry of fs.readdirSync(assetDir)) {
+    if (!entry.endsWith('.js')) continue;
+    const file = path.join(assetDir, entry);
+    let text = fs.readFileSync(file, 'utf8');
+    if (!text.includes('dpc_active_skills_v1')) continue;
+    hits += 1;
+    if (text.includes('`game-cheats`')) {
+      console.log('skills ui already patched: ' + entry);
+      continue;
+    }
+    text = replaceOnce(
+      text,
+      'zo=[`pentesting`,`reverse-engineering`,`coding`,`trace-wiping`]',
+      'zo=[`pentesting`,`reverse-engineering`,`coding`,`trace-wiping`,`game-cheats`]',
+      'skill sections'
+    );
+    text = replaceOnce(
+      text,
+      'Bo={pentesting:`Pentesting`,"reverse-engineering":`Reverse Engineering`,coding:`Coding`,"trace-wiping":`Trace Wiping`}',
+      'Bo={pentesting:`Pentesting`,"reverse-engineering":`Reverse Engineering`,coding:`Coding`,"trace-wiping":`Trace Wiping`,"game-cheats":`Game Cheats`}',
+      'skill section titles'
+    );
+    text = replaceOnce(
+      text,
+      'Vo={pentesting:`Pentest`,"reverse-engineering":`RE`,coding:`Code`,"trace-wiping":`Wipe`}',
+      'Vo={pentesting:`Pentest`,"reverse-engineering":`RE`,coding:`Code`,"trace-wiping":`Wipe`,"game-cheats":`Cheat`}',
+      'skill badges'
+    );
+    text = replaceOnce(
+      text,
+      'get"data-option-key"(){return e.model.id},get"aria-current"(){return t()?`true`:void 0}',
+      'get"data-option-key"(){return e.model.id},get title(){return e.model.skill.description||e.model.skill.name},get"aria-current"(){return t()?`true`:void 0}',
+      'skill hover description'
+    );
+    fs.writeFileSync(file, text);
+    console.log('patched skills ui: ' + entry);
+  }
+  if (hits !== 1) throw new Error(`skills ui expected 1 chunk, got ${hits}`);
+}
 
 export function patchDesktop(appDir) {
   const mainDir = path.join(appDir, 'out', 'main');
@@ -51,55 +132,63 @@ export function patchDesktop(appDir) {
   }
   if (!file) throw new Error('desktop rotation chunk missing');
   let text = fs.readFileSync(file, 'utf8');
-  if (text.includes('ROTATE_STRIKE_MAX:5') && text.includes('dpcAutoContinue')) {
+  if (text.includes('dpc:rotation-status') && text.includes('game-cheats') && text.includes('install.log')) {
     console.log('desktop rotation already patched: ' + path.basename(file));
+    patchRotationUi(appDir);
+    patchSkillsUi(appDir);
     return;
   }
 
   text = replaceOnce(
     text,
     'ROTATE_COOLDOWN:3,ROTATE_ROUNDS:4,',
-    'ROTATE_COOLDOWN:2,ROTATE_ROUNDS:2,ROTATE_STRIKE_MAX:5,',
+    'ROTATE_COOLDOWN:10,ROTATE_ROUNDS:2,ROTATE_STRIKE_MAX:5,',
     'tunables'
   );
+  text = replaceOnce(text, 'EGRESS:`WARP`', 'EGRESS:`TOR`', 'default egress');
   text = replaceOnce(
     text,
     't===`WARP`?[`WARP`,`PROXY`]:t===`PROXY`?[`PROXY`,`WARP`]:t===`TOR`?[`TOR`,`WARP`,`PROXY`]:[`WARP`,`PROXY`,`NONE`]',
-    't===`WARP`?[`WARP`,`TOR`,`PROXY`]:t===`PROXY`?[`PROXY`,`TOR`,`WARP`]:t===`TOR`?[`TOR`,`WARP`,`PROXY`]:[`WARP`,`TOR`,`PROXY`,`NONE`]',
+    't===`WARP`?[`WARP`,`TOR`,`NONE`]:t===`TOR`?[`TOR`,`WARP`,`NONE`]:[`TOR`,`WARP`,`NONE`]',
     'egress chain'
   );
   text = replaceOnce(
     text,
-    'mode:`Direct (Fallback)`,proxyUrl:null,rotationCount:this.state.rotationCount,reason:e}),!0):(',
-    'mode:`Direct (Fallback)`,proxyUrl:null,rotationCount:this.state.rotationCount,reason:e}),i.ip!==n):(',
-    'fallback verdict'
+    'else if(t===`TOR`)r=await this.tryTorEgress();',
+    'else if(t===`TOR`)r=await this.tryTorEgress(n);',
+    'tor prev ip call'
   );
   text = replaceOnce(
     text,
-    'connectionErrorPattern=/(?:ECONNREFUSED|',
-    'connectionErrorPattern=/(?:ECONNREFUSED|Failed to fetch|fetch failed|ERR_PROXY_CONNECTION_FAILED|ERR_TUNNEL_CONNECTION_FAILED|',
-    'error pattern'
+    'this.emit(`rotating`,{reason:e});',
+    'this.emit(`rotating`,{reason:e}),hb(`dpc:rotation-status`,{phase:`searching`,reason:e});',
+    'rotation status start'
   );
-  text = spliceRange(text, 'async fetchProxyList(){', 'async testProxy(e,t){', PROXY_FETCH, 'proxy fetch');
-  text = spliceRange(text, 'async rankCandidates(e=Ev.PROXY_TRY_MAX){', 'async findFirstLiveProxy(', PROXY_RANK, 'proxy rank');
-  text = replaceOnce(text, 't.count+=1,t.until=Date.now()+6e5', 't.count=Ev.PROBE_BROKEN_MAX,t.until=Date.now()+6e5', 'proxy blacklist');
-  text = spliceRange(text, 'async tryProxyListEgress(e){', 'async tryTorEgress(){', PROXY_TRY, 'proxy attempt');
+  text = replaceOnce(
+    text,
+    'this.emit(`rotated`,{ip:r.ip,mode:r.modeLabel,proxyUrl:r.httpProxyUrl,rotationCount:this.state.rotationCount,reason:e}),!0}',
+    'this.emit(`rotated`,{ip:r.ip,mode:r.modeLabel,proxyUrl:r.httpProxyUrl,rotationCount:this.state.rotationCount,reason:e}),hb(`dpc:rotation-status`,{phase:`ready`,ip:r.ip,mode:r.modeLabel}),!0}',
+    'rotation status ready'
+  );
+  text = replaceOnce(
+    text,
+    'rotatedAt:Date.now()},{persist:!0,needsResetOnRestart:!0}),this.state.rotating=!1,!1)',
+    'rotatedAt:Date.now()},{persist:!0,needsResetOnRestart:!0}),this.state.rotating=!1,hb(`dpc:rotation-status`,{phase:`failed`,reason:e}),!1)',
+    'rotation status failed no ip'
+  );
+  text = replaceOnce(
+    text,
+    'this.emit(`error`,e),!1}}',
+    'this.emit(`error`,e),hb(`dpc:rotation-status`,{phase:`failed`,reason:e}),!1}}',
+    'rotation status failed'
+  );
   text = replaceOnce(
     text,
     ',t||(await this.bridge.stop(),await this.warp.resetToDirectSafe(),this.state.lastError=this.state.lastError??`WARP trace verification failed`,null)}async tryProxyListEgress',
     ',t&&(!e||t.ip!==e)||(await this.bridge.stop(),await this.warp.resetToDirectSafe(),this.state.lastError=this.state.lastError??`WARP trace verification failed`,null)}async tryProxyListEgress',
     'warp same-ip guard'
   );
-  text = replaceOnce(
-    text,
-    'r=await this.tryTorEgress();',
-    'r=await this.tryTorEgress(n);',
-    'tor prev ip call'
-  );
-  text = spliceRange(text, 'async tryTorEgress(){', 'async rotateNow(', 
-    'async tryTorEgress(e){if(!await this.tor.start())return this.state.lastError=`Tor failed to start`,null;let t=`http://127.0.0.1:${this.tunables.TOR_HTTP_PORT}`,n=await Lv(`TOR`,t);return!n||e&&n.ip===e?(this.state.lastError=`Tor circuit did not change IP`,null):{httpProxyUrl:t,allProxyUrl:`socks5://127.0.0.1:${this.tunables.TOR_SOCKS_PORT}`,ip:n.ip,warp:n.warp,modeLabel:`Tor Circuit`}}',
-    'tor attempt'
-  );
+  text = spliceRange(text, 'async tryTorEgress(){', 'async rotateNow(', TOR_ATTEMPT, 'tor attempt');
   text = spliceRange(text, 'isInstalled(){return R.existsSync(this.binaryPath)}', 'startHttpToSocksBridge(e=Ev.TOR_HTTP_PORT', TOR_REGION, 'tor install');
   text = spliceRange(text, 'async start(){if(this.torProcess)return', 'async stop(){if(this.torProcess){', TOR_START, 'tor start');
   text = spliceRange(text, 'async handleFatalLimitMatch(e,t){', ',tb=new Set([', EB_METHOD, 'strike handler');
@@ -112,11 +201,24 @@ export function patchDesktop(appDir) {
   text = spliceRange(text, ',$y=class extends oa{', ',eb=class extends oa{', '', 'dead spawner');
   text = replaceOnce(text, 'constructor(e,t,n=Ev){super(),this.orchestrator=t', 'constructor(e,t=e,n=Ev){super(),this.orchestrator=t', 'watcher ctor');
   text = replaceOnce(text, 'new eb(new $y,t)', 'new eb(t)', 'watcher call');
-  text = replaceOnce(text, 'r.on(`delta`,e=>{try{n.parseLogLine(e)}catch{}}),t.on(`rotated`', 'r.on(`delta`,e=>{try{n.parseLogLine(e)}catch{}}),r.on(`resumed`,()=>{setTimeout(()=>{dpcSubmitContinue(!1)},800)}),t.on(`rotated`', 'resume event');
+  text = replaceOnce(
+    text,
+    'r.on(`delta`,e=>{try{n.parseLogLine(e)}catch{}}),t.on(`rotated`',
+    'r.on(`delta`,e=>{try{n.parseLogLine(e)}catch{}}),r.on(`resumed`,()=>{let e=[800,2500,6000],t=0,n=async()=>{if(await dpcSubmitContinue(!1))return;t+=1,t<e.length&&setTimeout(n,e[t])};setTimeout(n,e[t])}),t.on(`rotated`',
+    'resume event'
+  );
+  text = replaceOnce(
+    text,
+    'tb=new Set([`pentesting`,`reverse-engineering`,`coding`,`trace-wiping`])',
+    'tb=new Set([`pentesting`,`reverse-engineering`,`coding`,`trace-wiping`,`game-cheats`])',
+    'skill categories'
+  );
   text = replaceOnce(text, 'k(`Desktop.runIpc`)(function*(){', RESUME_HELPERS + 'k(`Desktop.runIpc`)(function*(){', 'resume injector');
   text = replaceOnce(text, '}),Wv(),I.once(`before-quit`', '}),Wv(),dpcAutoContinue(dpcU),I.once(`before-quit`', 'resume boot hook');
 
   if (text.includes('$y=class extends oa')) throw new Error('dead spawner still present');
   fs.writeFileSync(file, text);
   console.log('patched desktop rotation: ' + path.basename(file));
+  patchRotationUi(appDir);
+  patchSkillsUi(appDir);
 }

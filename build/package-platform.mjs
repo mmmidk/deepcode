@@ -214,6 +214,70 @@ function patchContacts(appDir) {
   if (hits !== 1) throw new Error(`contact patch expected 1 file, got ${hits}`);
 }
 
+const VERSION_PANEL = `function dpcVersionPanel(){let dpcApp=a(),dpcRpc=typeof window<'u'&&window.electron&&window.electron.ipcRenderer?window.electron.ipcRenderer:null,dpcS=z(null),dpcV=dpcS[0],dpcSetV=dpcS[1],dpcB=z(!1),dpcBusy=dpcB[0],dpcSetBusy=dpcB[1],dpcM=z(''),dpcMsg=dpcM[0],dpcSetMsg=dpcM[1],dpcPlat=(function(){let e=typeof navigator<'u'?navigator.userAgent:'';return /Mac/i.test(e)?'darwin':/Win/i.test(e)?'win32':'linux'})(),dpcSync=function(e){if(e&&typeof e=='object')dpcSetV(e)},dpcLoad=function(){if(!dpcRpc)return;Promise.resolve().then(function(){return dpcRpc.invoke('dpc:update-status')}).then(dpcSync,function(){})},dpcCheck=async function(){if(dpcRpc&&!dpcBusy()){dpcSetBusy(!0),dpcSetMsg('');try{let e=await dpcRpc.invoke('dpc:update-check');dpcSync(e),dpcSetMsg(e&&e.status==='available'?'available':e&&e.status==='current'?'current':'error')}catch{dpcSetMsg('error')}dpcSetBusy(!1)}},dpcInstall=async function(){if(dpcRpc&&!dpcBusy()){dpcSetBusy(!0),dpcSetMsg('');try{let e=await dpcRpc.invoke('dpc:update-apply');dpcSetMsg(e?'applying':'unavailable')}catch{dpcSetMsg('error')}dpcSetBusy(!1)}},dpcOpen=function(){if(dpcRpc)Promise.resolve().then(function(){return dpcRpc.invoke('dpc:update-open')}).catch(function(){})},dpcVer=function(){let e=dpcV();return e&&e.current?e.current:dpcApp&&dpcApp.version?dpcApp.version:'unknown'},dpcMode=function(){let e=dpcV();return e&&e.status==='available'?(dpcPlat==='win32'?'install':'open'):'check'},dpcLabel=function(){if(dpcBusy())return 'Working...';let e=dpcMode();return e==='install'?'Install '+(dpcV().version||'update'):e==='open'?'Open download':'Check for updates'},dpcNote=function(){if(dpcBusy())return 'Contacting the release feed.';let e=dpcMsg();if(e==='applying')return 'Installing. The app will restart.';if(e==='unavailable')return 'No update is staged. Run a check first.';if(e==='error')return 'Update failed. See update.log in the app data folder.';let t=dpcV();if(!t)return 'Reading update status.';if(t.status==='checking')return 'Checking the release feed.';if(t.status==='current')return 'Up to date.';if(t.status==='available')return 'Update available: '+(t.version||'unknown');if(t.status==='error')return 'Check failed: '+(t.error||'unknown error');return 'Not checked yet.'},dpcAct=function(){let e=dpcMode();e==='install'?dpcInstall():e==='open'?dpcOpen():dpcCheck()},dpcBtn=function(){var e=i('<button type=button class=settings-providers-view-all>')();return e.$$click=function(){dpcAct()},m(e,dpcLabel),e};L(function(){dpcLoad()});return[function(){var e=ni(),t=e.firstChild.firstChild.firstChild,n=t.nextSibling;return m(t,'Version'),m(n,'Installed build and update status.'),e}(),function(){var e=si(),t=e.firstChild;return m(t,I(Y,{get children(){return[I(J,{get title(){return 'Installed version'},get description(){return 'The build running on this machine.'},get children(){var e=i('<span>')();return m(e,dpcVer),e}}),I(J,{get title(){return 'Updates'},get description(){return 'Check the release feed, then install a newer build here if the automatic update did not run.'},get children(){var e=i('<div class="flex flex-col gap-1">')(),n=i('<span class="text-11-regular text-v2-text-text-muted">')();return m(e,dpcBtn()),m(n,dpcNote),m(e,n),e}})]}})),e}()]}`;
+
+function patchVersionTab(appDir) {
+  const assetDir = path.join(appDir, 'out', 'renderer', 'assets');
+  if (!fs.existsSync(assetDir)) return;
+  const shellEdits = [
+    {
+      label: 'version nav item',
+      from: 'ql.map(t=>({...t,label:e.t(t.label)}))',
+      to: "ql.map(t=>({...t,label:e.t(t.label)})),{value:'version',icon:X.about,label:'Version'}",
+    },
+    {
+      label: 'version panel mount',
+      from: "I(q.Content,{value:`experimental`,class:`settings-panel`,get children(){return I(ci,{})}}),",
+      to: "I(q.Content,{value:`experimental`,class:`settings-panel`,get children(){return I(ci,{})}}),I(q.Content,{value:`version`,class:`settings-panel`,get children(){return I(dpcVersionPanel,{})}}),",
+    },
+    {
+      label: 'version panel component',
+      from: 'function Zl(){let e=S(),t=O(),n=et(),r=g(),[i,a]=pt({worktreeFilterReset:0,modelProvider:void 0})',
+      to: VERSION_PANEL + 'function Zl(){let e=S(),t=O(),n=et(),r=g(),[i,a]=pt({worktreeFilterReset:0,modelProvider:void 0})',
+    },
+  ];
+  let shellHits = 0;
+  for (const entry of fs.readdirSync(assetDir)) {
+    if (!entry.startsWith('shell-') || !entry.endsWith('.js')) continue;
+    const file = path.join(assetDir, entry);
+    let text = fs.readFileSync(file, 'utf8');
+    if (text.includes('dpcVersionPanel')) {
+      shellHits += 1;
+      continue;
+    }
+    for (const edit of shellEdits) {
+      const count = text.split(edit.from).length - 1;
+      if (count !== 1) throw new Error(`version tab anchor is not unique: ${edit.label} (${count})`);
+      text = text.split(edit.from).join(edit.to);
+    }
+    fs.writeFileSync(file, text);
+    console.log('patched version tab: ' + entry);
+    shellHits += 1;
+  }
+  if (shellHits !== 1) throw new Error(`version tab expected 1 shell chunk, got ${shellHits}`);
+  const gate = {
+    from: 'var a5t={general:!0,appearance:!0,notifications:!0,shortcuts:!0,projects:!0,workspaces:!0,providers:!0,models:!0,extensions:!0,servers:!0,experimental:!0,about:!0}',
+    to: 'var a5t={general:!0,appearance:!0,notifications:!0,shortcuts:!0,projects:!0,workspaces:!0,providers:!0,models:!0,extensions:!0,servers:!0,experimental:!0,version:!0,about:!0}',
+  };
+  let gateHits = 0;
+  for (const entry of fs.readdirSync(assetDir)) {
+    if (!entry.startsWith('main-') || !entry.endsWith('.js')) continue;
+    const file = path.join(assetDir, entry);
+    let text = fs.readFileSync(file, 'utf8');
+    if (text.includes(gate.to)) {
+      gateHits += 1;
+      continue;
+    }
+    const count = text.split(gate.from).length - 1;
+    if (count !== 1) throw new Error(`version route gate anchor is not unique (${count})`);
+    text = text.split(gate.from).join(gate.to);
+    fs.writeFileSync(file, text);
+    console.log('patched version route gate: ' + entry);
+    gateHits += 1;
+  }
+  if (gateHits !== 1) throw new Error(`version route gate expected 1 main chunk, got ${gateHits}`);
+}
+
 function patchVersion(appDir, version) {
   const file = path.join(appDir, 'package.json');
   const meta = readJson(file);
@@ -223,18 +287,45 @@ function patchVersion(appDir, version) {
   console.log('patched version: ' + version);
 }
 
+// The renderer bundles its own copy of package.json; the error boundary and
+// About surface read BKn.version, so it has to carry the real build version.
+function patchEmbeddedVersion(appDir, version) {
+  const assetDir = path.join(appDir, 'out', 'renderer', 'assets');
+  if (!fs.existsSync(assetDir)) return;
+  const anchor = 'appId:`dev.deepcode.desktop`,private:!0,version:`';
+  let hits = 0;
+  for (const entry of fs.readdirSync(assetDir)) {
+    if (!entry.endsWith('.js')) continue;
+    const file = path.join(assetDir, entry);
+    const text = fs.readFileSync(file, 'utf8');
+    const at = text.indexOf(anchor);
+    if (at < 0) continue;
+    const start = at + anchor.length;
+    const end = text.indexOf('`', start);
+    if (end < 0) throw new Error('embedded version literal unterminated: ' + entry);
+    const current = text.slice(start, end);
+    if (current === version) continue;
+    fs.writeFileSync(file, text.slice(0, start) + version + text.slice(end));
+    console.log(`patched embedded version: ${entry} ${current} -> ${version}`);
+    hits += 1;
+  }
+  if (hits > 1) throw new Error(`embedded version patch matched ${hits} files`);
+}
+
 async function stageApp(base, target, work, pkg) {
   const appDir = path.join(work, 'app');
   fs.rmSync(appDir, { recursive: true, force: true });
   const asar = await import('@electron/asar');
   asar.extractAll(path.join(base, 'resources', 'app.asar'), appDir);
   patchVersion(appDir, pkg.version);
+  patchEmbeddedVersion(appDir, pkg.version);
   patchPtyImport(appDir);
   patchSecurity(appDir);
   patchMainGuard(appDir);
   patchUpdater(appDir);
   patchBridge(appDir);
   patchContacts(appDir);
+  patchVersionTab(appDir);
   patchDesktop(appDir);
   const lydell = path.join(appDir, 'node_modules', '@lydell');
   if (fs.existsSync(lydell)) {
@@ -279,13 +370,18 @@ async function packAsar(appDir, outFile) {
   return fs.statSync(outFile).size;
 }
 
+// Shared resources live in the repo so a clean clone builds the same app as a
+// warm tree. build/base is a downloaded cache and is gitignored.
 function copySharedResources(base, resourcesDir) {
   fs.mkdirSync(resourcesDir, { recursive: true });
+  const shared = fs.existsSync(path.join(REPO, 'build', 'shared', 'skills'))
+    ? path.join(REPO, 'build', 'shared')
+    : path.join(base, 'resources');
   for (const dirName of ['skills', 'agents', 'icons']) {
-    const from = path.join(base, 'resources', dirName);
+    const from = path.join(shared, dirName);
     if (fs.existsSync(from)) fs.cpSync(from, path.join(resourcesDir, dirName), { recursive: true });
   }
-  const agentsMd = path.join(base, 'resources', 'default-agents.md');
+  const agentsMd = path.join(shared, 'default-agents.md');
   if (fs.existsSync(agentsMd)) fs.copyFileSync(agentsMd, path.join(resourcesDir, 'default-agents.md'));
 }
 
