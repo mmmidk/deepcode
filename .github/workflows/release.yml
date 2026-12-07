@@ -119,6 +119,32 @@ jobs:
           tag="${{ github.event.inputs.tag }}"
           if [ -z "$tag" ]; then tag="${GITHUB_REF_NAME}"; fi
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
+      - name: manifest
+        run: |
+          node - <<'EOF'
+          const fs = require("fs");
+          const path = require("path");
+          const crypto = require("crypto");
+          const version = JSON.parse(fs.readFileSync("package.json", "utf8").replace(/^\uFEFF/, "")).version;
+          const name = `deepcode-${version}-win-x64.zip`;
+          let full = path.join("assets", name);
+          if (!fs.existsSync(full)) {
+            const url = `https://github.com/mmmidk/deepcode/releases/download/v${version}/${name}`;
+            const res = require("child_process").spawnSync("curl", ["-fL", "--retry", "3", "-o", full, url], { stdio: "inherit" });
+            if (res.status !== 0) throw new Error("windows asset is not on the release");
+          }
+          const body = fs.readFileSync(full);
+          const manifest = {
+            version,
+            asset: name,
+            url: `https://github.com/mmmidk/deepcode/releases/download/v${version}/${name}`,
+            sha256: crypto.createHash("sha256").update(body).digest("hex"),
+            size: body.length,
+            notes: `deepcode ${version}`,
+          };
+          fs.writeFileSync("assets/latest.json", JSON.stringify(manifest, null, 2) + "\n");
+          console.log(manifest.asset, manifest.size, manifest.sha256.slice(0, 12));
+          EOF
       - name: upload
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -126,4 +152,5 @@ jobs:
           tag="${{ steps.tag.outputs.tag }}"
           gh release view "$tag" >/dev/null 2>&1 || gh release create "$tag" --title "$tag" --notes "build"
           find assets -name '*.zip' -maxdepth 2 -print0 | xargs -0 -I{} gh release upload "$tag" {} --clobber
-          find assets -name '*.zip' -maxdepth 2
+          gh release upload "$tag" assets/latest.json --clobber
+          find assets -maxdepth 2 -type f
